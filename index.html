@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone skin preview demo</title>
+<meta name="claude:search" content="A working demo of a phone back-skin designer. Pick a phone model, place a photo on that model's cutting template with camera cut-outs, and see the same design previewed on the back of the phone. Exports a 300 dpi print file and an SVG cut line, like a mobile skin or sticker customiser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111,#eef0f3);--mute:light-dark(#5b6170,#9aa1ad);--line:light-dark(#e3e6eb,#262b33);--panel:light-dark(#f4f6f9,#161a21);--blue:#0a5cff;--red:#e6261f;--amber:#ffb400}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-inline:max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header.band{padding-block:20px 8px}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.05;margin:0;font-weight:800}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 16px;font-weight:800}
+h3{font-size:17px;margin:0 0 10px;font-weight:800}
+p{margin:0 0 12px;max-width:70ch}
+.sub{color:var(--mute);margin-top:8px}
+.app{display:grid;grid-template-columns:220px minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:1000px){.app{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.models{grid-column:1/-1}}
+@media(max-width:640px){.app{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:16px;padding:16px}
+.step{display:flex;gap:10px;align-items:center;font-weight:800;margin-bottom:12px}
+.step b{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;font-size:14px;flex:none}
+input,button,textarea,select{font:inherit;font-size:16px;color:inherit}
+input[type=search]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);margin-bottom:10px}
+#list{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
+@media(max-width:1000px){#list{flex-direction:row;flex-wrap:wrap;max-height:none}}
+#list button{text-align:left;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+#list button small{display:block;color:var(--mute);font-size:13px}
+#list button[aria-pressed=true]{border-color:var(--blue);background:var(--blue);color:#fff}
+#list button[aria-pressed=true] small{color:#dbe6ff}
+button.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+button:focus-visible,input:focus-visible,textarea:focus-visible,label.btn:focus-within{outline:3px solid var(--amber);outline-offset:2px}
+label.btn{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:10px;background:var(--blue);color:#fff;font-weight:600;cursor:pointer}
+label.btn input{position:absolute;opacity:0;width:1px;height:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.stage{position:relative;background:light-dark(#fff,#0b0d12);border:1px dashed var(--line);border-radius:12px;touch-action:none}
+#ed{display:block;width:100%;height:min(62vh,560px);cursor:grab}
+#ed.drag{cursor:grabbing}
+#pv{display:block;width:100%;height:min(62vh,560px);filter:drop-shadow(0 14px 18px rgba(0,0,0,.28))}
+.drop{outline:3px solid var(--blue)}
+#mini{display:none}
+@media(max-width:640px){#tools .btn{padding:8px 11px}#tools{gap:6px}
+#mini{display:block;position:absolute;right:8px;bottom:8px;width:72px;height:142px;pointer-events:none;filter:drop-shadow(0 6px 8px rgba(0,0,0,.45))}}
+.ctl{display:grid;grid-template-columns:70px minmax(0,1fr) 52px;gap:8px;align-items:center;margin-top:10px;font-size:14px}
+.ctl input{width:100%;accent-color:var(--blue);height:32px}
+.ctl output{text-align:right;color:var(--mute)}
+.meta{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--mute);font-size:13px;margin-top:8px}
+.key{display:inline-flex;align-items:center;gap:6px}
+.key i{width:18px;border-top:2px dashed var(--red)}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;counter-reset:s}
+@media(max-width:800px){.flow{grid-template-columns:minmax(0,1fr)}}
+.flow div{padding:14px 16px 14px 0;border-top:4px solid var(--blue);position:relative}
+.flow div:last-child{border-color:var(--red)}
+.flow strong{display:block;font-size:17px;margin-bottom:4px}
+.flow span{color:var(--mute);font-size:15px}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600}
+td:first-child{font-weight:600}
+.pick{color:var(--blue);font-weight:800}
+.grid2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px}
+@media(max-width:800px){.grid2{grid-template-columns:minmax(0,1fr)}}
+textarea{width:100%;min-height:220px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font:14px/1.45 ui-monospace,Consolas,monospace}
+#err{color:var(--red);font-size:14px;min-height:1.4em}
+dialog{border:0;border-radius:16px;padding:20px;max-width:min(92vw,560px);background:var(--bg);color:var(--ink)}
+dialog img{max-width:100%;max-height:60vh;display:block;margin:10px auto;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0/16px 16px}
+footer{color:var(--mute);font-size:14px;border-top:1px solid var(--line)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-weight:400}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>Phone skin preview demo</h1>
+  <p class="sub">Pick a phone, place the photo on that phone's cutting template, and see the same design on the back of the phone. The preview is drawn from the exact file that gets printed and cut.</p>
+</div></header>
+
+<main class="band" style="padding-top:12px"><div class="wrap app">
+  <section class="card models" aria-label="Phone models">
+    <div class="step"><b>1</b>Phone model</div>
+    <input type="search" id="q" placeholder="Search models" aria-label="Search models">
+    <div id="list"></div>
+  </section>
+
+  <section class="card" aria-label="Edit on template">
+    <div class="step"><b>2</b>Edit on the cutting template</div>
+    <div class="row" id="tools" style="margin-bottom:10px">
+      <label class="btn">Upload photo<input type="file" id="file" accept="image/*"></label>
+      <button class="btn" id="fill">Fill</button>
+      <button class="btn" id="fit">Fit</button>
+      <button class="btn" id="undo">Undo</button>
+    </div>
+    <div class="stage" id="stage"><svg id="ed" role="img" aria-label="Cutting template editor. Drag to move the photo, scroll to zoom."></svg><svg id="mini" aria-hidden="true"></svg></div>
+    <div class="ctl"><label for="zoom">Zoom</label><input type="range" id="zoom" min="0.3" max="4" step="0.01"><output id="zv"></output></div>
+    <div class="ctl"><label for="rot">Rotate</label><input type="range" id="rot" min="-180" max="180" step="1"><output id="rv"></output></div>
+    <div class="meta"><span class="key"><i></i>Cut line</span><span id="dim"></span></div>
+    <p class="note">Drag the photo, scroll or use the slider to zoom. You can also drop an image onto the template. The faded area falls outside the skin and is cut away. The starting image is sample artwork.</p>
+  </section>
+
+  <section class="card" aria-label="Preview on phone">
+    <div class="step"><b>3</b>Preview on the phone</div>
+    <svg id="pv" role="img" aria-label="Preview of the skin on the back of the phone"></svg>
+    <div class="row" style="margin-top:12px">
+      <button class="btn pri" id="png">Print file (PNG, 300 dpi)</button>
+      <button class="btn" id="cut">Cut line (SVG)</button>
+    </div>
+    <p class="note" id="dlnote">The print file and the cut line are drawn in real millimetres from the same template.</p>
+  </section>
+</div></main>
+
+<section class="band" style="background:var(--panel)"><div class="wrap">
+  <h2>How it works</h2>
+  <div class="flow">
+    <div><strong>Template library</strong><span>One SVG cut file per model, in millimetres, with the camera holes.</span></div>
+    <div><strong>Customer picks model</strong><span>For example "iPhone 17" loads that model's template.</span></div>
+    <div><strong>Edit on template</strong><span>The photo is placed inside the real outline, not on a generic phone picture.</span></div>
+    <div><strong>Preview</strong><span>The same clipped design is laid on a phone body, so the preview matches the print.</span></div>
+    <div><strong>Print and cut</strong><span>300 dpi print file plus the cut line for the plotter.</span></div>
+  </div>
+</div></section>
+
+<section class="band"><div class="wrap grid2">
+  <div>
+    <h2>Where templates come from</h2>
+    <table class="stack">
+      <thead><tr><th>Source</th><th>Coverage</th><th>Cost</th><th>Upkeep</th></tr></thead>
+      <tbody>
+        <tr><td class="pick">Skin plotter cloud library (Mietubl, Daqin and others)</td><td>Thousands of models, new phones added soon after launch</td><td>Comes with the cutting machine, often a subscription</td><td>Automatic. No public API found, so ask the client which software they use and whether it can export</td></tr>
+        <tr><td>Per-model cut files (VecRas, Etsy)</td><td>Popular models, iPhone 17 included</td><td>About $5–45 per model</td><td>Buy and upload each new launch</td></tr>
+        <tr><td>Official drawings (Apple accessory guidelines)</td><td>Apple devices only</td><td>Free</td><td>Trace each model by hand</td></tr>
+        <tr><td>Phone spec APIs</td><td>Outer size only, no camera holes</td><td>Varies</td><td>Not enough on its own</td></tr>
+      </tbody>
+    </table>
+    <p class="note">All five templates in this demo are approximate shapes drawn for illustration. They are not print-accurate. Swap in real cut files before printing.</p>
+  </div>
+  <div>
+    <h2>Add a new model</h2>
+    <p>This is how a weekly upload would work. Enter the size in mm, the corner radius, the cut-out holes and the lenses to draw in the preview.</p>
+    <textarea id="json" aria-label="New model template JSON" spellcheck="false"></textarea>
+    <div id="err" role="status"></div>
+    <div class="row"><button class="btn pri" id="add">Add model</button><button class="btn" id="clear">Remove added models</button></div>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap">Proof-of-concept for a phone skin customiser. Added models are kept only in this browser.</div></footer>
+
+<dialog id="dlg"><h3 id="dlgT">Your file</h3><p class="note" style="margin:0">Downloads are not available in this view. Right-click or long-press the image to save it.</p><img id="dlgI" alt="Exported file"><div class="row" style="justify-content:flex-end"><button class="btn" id="dlgX">Close</button></div></dialog>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f=n=>+n.toFixed(3);
+
+// Demo templates: approximate shapes in mm, viewed from the back. Not print-accurate.
+const BASE=[
+ {id:'iphone-17',brand:'Apple',name:'iPhone 17',w:71.5,h:149.6,r:11,color:'#c9d3dc',
+  holes:[{t:'rect',x:5.5,y:5.5,w:19,h:33,r:9.5},{t:'circle',cx:30,cy:10.5,r:2.4}],
+  lenses:[{cx:15,cy:15,r:5},{cx:15,cy:29,r:5}],flash:[{cx:30,cy:10.5,r:1.7}]},
+ {id:'iphone-17-pro',brand:'Apple',name:'iPhone 17 Pro',w:71.9,h:150,r:11,color:'#e8742e',
+  holes:[{t:'rect',x:2.5,y:2.5,w:66.9,h:36,r:9}],
+  lenses:[{cx:13.5,cy:12,r:5.8},{cx:13.5,cy:29,r:5.8},{cx:28,cy:20.5,r:5.8}],flash:[{cx:46,cy:12,r:2.2},{cx:46,cy:29,r:2.2}]},
+ {id:'galaxy-s25',brand:'Samsung',name:'Galaxy S25',w:70.5,h:146.9,r:10,color:'#b8c7d9',
+  holes:[{t:'circle',cx:11.5,cy:12.5,r:5.4},{t:'circle',cx:11.5,cy:25,r:5.4},{t:'circle',cx:11.5,cy:37.5,r:5.4},{t:'circle',cx:22,cy:12.5,r:2.2}],
+  lenses:[{cx:11.5,cy:12.5,r:4.6},{cx:11.5,cy:25,r:4.6},{cx:11.5,cy:37.5,r:4.6}],flash:[{cx:22,cy:12.5,r:1.6}]},
+ {id:'galaxy-s25-ultra',brand:'Samsung',name:'Galaxy S25 Ultra',w:77.6,h:162.8,r:4.5,color:'#5d6470',
+  holes:[{t:'circle',cx:12.5,cy:14,r:6.4},{t:'circle',cx:12.5,cy:30,r:6.4},{t:'circle',cx:12.5,cy:46,r:6.4},{t:'circle',cx:26,cy:14,r:4.6},{t:'circle',cx:26,cy:30,r:4.6},{t:'circle',cx:26,cy:44,r:2.2}],
+  lenses:[{cx:12.5,cy:14,r:5.5},{cx:12.5,cy:30,r:5.5},{cx:12.5,cy:46,r:5.5},{cx:26,cy:14,r:3.8},{cx:26,cy:30,r:3.8}],flash:[{cx:26,cy:44,r:1.6}]},
+ {id:'pixel-9',brand:'Google',name:'Pixel 9',w:72,h:152.8,r:12,color:'#e9dccb',
+  holes:[{t:'rect',x:7,y:13,w:58,h:20,r:10}],
+  lenses:[{cx:19,cy:23,r:5.6},{cx:34,cy:23,r:5.6}],flash:[{cx:53,cy:23,r:2}]}
+];
+const LS='skinDemo.models';
+let custom=[];
+try{custom=JSON.parse(localStorage.getItem(LS)||'[]')||[]}catch(e){custom=[]}
+const all=()=>BASE.concat(custom);
+
+const rr=(x,y,w,h,r)=>`M${f(x+r)},${f(y)}H${f(x+w-r)}A${r},${r} 0 0 1 ${f(x+w)},${f(y+r)}V${f(y+h-r)}A${r},${r} 0 0 1 ${f(x+w-r)},${f(y+h)}H${f(x+r)}A${r},${r} 0 0 1 ${f(x)},${f(y+h-r)}V${f(y+r)}A${r},${r} 0 0 1 ${f(x+r)},${f(y)}Z`;
+const circ=(cx,cy,r)=>`M${f(cx-r)},${f(cy)}a${r},${r} 0 1 0 ${f(2*r)},0a${r},${r} 0 1 0 ${f(-2*r)},0Z`;
+const holeD=h=>h.t==='circle'?circ(h.cx,h.cy,h.r):rr(h.x,h.y,h.w,h.h,Math.min(h.r||0,h.w/2,h.h/2));
+const cutD=m=>rr(0,0,m.w,m.h,m.r)+m.holes.map(holeD).join('');
+
+// Sample artwork
+const SAMPLE='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1400" viewBox="0 0 1000 1400"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2a6b"/><stop offset=".55" stop-color="#ff6a3d"/><stop offset="1" stop-color="#ffd27a"/></linearGradient><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a5c"/><stop offset="1" stop-color="#23306e"/></linearGradient></defs><rect width="1000" height="1400" fill="url(#s)"/><circle cx="560" cy="760" r="190" fill="#ffe3a3"/><path d="M0 820 C180 700 300 760 440 690 C600 610 760 720 1000 640 V1400 H0Z" fill="#7a2f5e"/><path d="M0 930 C220 840 420 900 600 830 C760 770 880 820 1000 790 V1400 H0Z" fill="#3e1f4f"/><rect y="980" width="1000" height="420" fill="url(#w)"/><g fill="#ffe3a3" opacity=".55"><rect x="380" y="1010" width="360" height="8" rx="4"/><rect x="420" y="1050" width="280" height="7" rx="4"/><rect x="460" y="1090" width="200" height="6" rx="3"/></g><g fill="#140c26"><path d="M150 1000 C160 860 170 760 210 640 L222 644 C190 760 182 860 176 1000Z"/><path d="M215 640 C150 600 90 610 40 650 C100 625 160 630 205 655Z"/><path d="M215 640 C260 580 330 570 390 600 C320 595 265 610 222 652Z"/><path d="M215 640 C200 570 150 530 90 520 C150 545 190 585 210 650Z"/><path d="M215 640 C270 630 330 660 360 720 C320 680 270 662 220 655Z"/><path d="M820 1000 C812 890 800 800 770 700 L781 697 C812 800 826 890 840 1000Z"/><path d="M776 700 C820 650 890 640 950 670 C890 668 830 680 784 712Z"/><path d="M776 700 C730 650 670 650 620 680 C680 672 730 684 768 712Z"/><path d="M776 700 C790 640 840 610 900 600 C850 625 810 660 786 712Z"/></g></svg>`);
+
+let M=BASE[0];
+let S={src:SAMPLE,nw:1000,nh:1400,x:0,y:0,s:1,rot:0};
+let IMG=new Image();IMG.src=SAMPLE;
+let hist=[];
+const snap=()=>({x:S.x,y:S.y,s:S.s,rot:S.rot});
+const push=()=>{const c=snap(),l=hist[hist.length-1];if(!l||l.x!==c.x||l.y!==c.y||l.s!==c.s||l.rot!==c.rot)hist.push(c);if(hist.length>60)hist.shift()};
+
+const base=()=>Math.max(M.w/S.nw,M.h/S.nh);
+function art(){
+  const b=base(),iw=S.nw*b,ih=S.nh*b;
+  return `<g transform="translate(${f(M.w/2+S.x)} ${f(M.h/2+S.y)}) rotate(${S.rot}) scale(${f(S.s)})"><image href="${esc(S.src)}" x="${f(-iw/2)}" y="${f(-ih/2)}" width="${f(iw)}" height="${f(ih)}" preserveAspectRatio="none"/></g>`;
+}
+const PAD=8;
+function drawEd(){
+  const d=cutD(M),vb=[-PAD,-PAD,M.w+2*PAD,M.h+2*PAD];
+  $('ed').setAttribute('viewBox',vb.join(' '));
+  const a=art();
+  $('ed').innerHTML=`<defs><clipPath id="ce"><path d="${d}" clip-rule="evenodd"/></clipPath></defs>
+  <g opacity=".22">${a}</g><g clip-path="url(#ce)">${a}</g>
+  <path d="${d}" fill="none" stroke="#e6261f" stroke-width=".4" stroke-dasharray="1.6 1"/>`;
+}
+function drawPv(){phone($('pv'),'p');phone($('mini'),'m')}
+function phone(svg,p){
+  const d=cutD(M),k=3;
+  svg.setAttribute('viewBox',`${-k-3} ${-k-3} ${M.w+2*k+6} ${M.h+2*k+6}`);
+  const lens=M.lenses.map(l=>`<circle cx="${l.cx}" cy="${l.cy}" r="${l.r}" fill="#0c0d12" stroke="#7d828c" stroke-width=".6"/><circle cx="${l.cx}" cy="${l.cy}" r="${f(l.r*.55)}" fill="#1b2546"/><circle cx="${l.cx}" cy="${l.cy}" r="${f(l.r*.28)}" fill="#05060a"/><circle cx="${f(l.cx-l.r*.25)}" cy="${f(l.cy-l.r*.3)}" r="${f(l.r*.14)}" fill="#fff" opacity=".7"/>`).join('');
+  const fl=M.flash.map(l=>`<circle cx="${l.cx}" cy="${l.cy}" r="${l.r}" fill="#f4edd2" stroke="#9a9a9a" stroke-width=".3"/>`).join('');
+  svg.innerHTML=`<defs><linearGradient id="${p}fr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9dde3"/><stop offset="1" stop-color="#6c727c"/></linearGradient>
+  <linearGradient id="${p}gl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".32"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <clipPath id="${p}cp"><path d="${d}" clip-rule="evenodd"/></clipPath></defs>
+  <path d="${rr(-k,-k,M.w+2*k,M.h+2*k,M.r+k)}" fill="url(#${p}fr)"/>
+  <path d="${rr(0,0,M.w,M.h,M.r)}" fill="${esc(M.color||'#cfd4da')}"/>
+  ${M.holes.filter(h=>h.t==='rect').map(h=>`<path d="${holeD(h)}" fill="#000" opacity=".12"/>`).join('')}
+  <g clip-path="url(#${p}cp)">${art()}</g>
+  ${lens}${fl}
+  <path d="${rr(0,0,M.w,M.h,M.r)}" fill="url(#${p}gl)"/>`;
+}
+function sync(){
+  $('zoom').value=S.s;$('zv').textContent=Math.round(S.s*100)+'%';
+  $('rot').value=S.rot;$('rv').textContent=S.rot+'°';
+  $('dim').textContent=`${M.name}: ${M.w} × ${M.h} mm`;
+}
+function render(){drawEd();drawPv();sync()}
+
+function list(){
+  const q=$('q').value.trim().toLowerCase();
+  $('list').innerHTML=all().filter(m=>(m.brand+' '+m.name).toLowerCase().includes(q))
+   .map(m=>`<button data-id="${esc(m.id)}" aria-pressed="${m.id===M.id}">${esc(m.name)}<small>${esc(m.brand)}${BASE.includes(m)?'':' · added'}</small></button>`).join('')||'<p class="note">No model found.</p>';
+}
+$('list').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const m=all().find(x=>x.id===b.dataset.id);if(!m)return;M=m;S.x=0;S.y=0;S.s=1;S.rot=0;hist=[];push();list();render()});
+$('q').addEventListener('input',list);
+
+// Drag and zoom
+const ed=$('ed');let drag=null;
+const mmPerPx=()=>{const r=ed.getBoundingClientRect();return 1/Math.min(r.width/(M.w+2*PAD),r.height/(M.h+2*PAD))};
+ed.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,sx:S.x,sy:S.y,k:mmPerPx()};try{ed.setPointerCapture(e.pointerId)}catch(_){}ed.classList.add('drag')});
+ed.addEventListener('pointermove',e=>{if(!drag)return;S.x=drag.sx+(e.clientX-drag.x)*drag.k;S.y=drag.sy+(e.clientY-drag.y)*drag.k;render()});
+const end=()=>{if(!drag)return;drag=null;ed.classList.remove('drag');push()};
+ed.addEventListener('pointerup',end);ed.addEventListener('pointercancel',end);
+let wt=null;
+ed.addEventListener('wheel',e=>{e.preventDefault();S.s=Math.min(4,Math.max(.3,S.s*Math.exp(-e.deltaY*.0015)));render();clearTimeout(wt);wt=setTimeout(push,300)},{passive:false});
+$('zoom').addEventListener('input',e=>{S.s=+e.target.value;render()});
+$('rot').addEventListener('input',e=>{S.rot=+e.target.value;render()});
+$('zoom').addEventListener('change',push);$('rot').addEventListener('change',push);
+$('fill').addEventListener('click',()=>{S.x=0;S.y=0;S.s=1;render();push()});
+$('fit').addEventListener('click',()=>{const b=base(),fit=Math.min(M.w/S.nw,M.h/S.nh);S.x=0;S.y=0;S.s=+(fit/b).toFixed(3);render();push()});
+$('undo').addEventListener('click',()=>{if(hist.length>1){hist.pop();Object.assign(S,hist[hist.length-1]);render()}});
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='z'&&!/TEXTAREA|INPUT/.test(document.activeElement.tagName)){e.preventDefault();$('undo').click()}});
+
+// Upload
+function load(file){
+  if(!file||!file.type.startsWith('image/'))return;
+  const url=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{IMG=im;S={src:url,nw:im.naturalWidth,nh:im.naturalHeight,x:0,y:0,s:1,rot:0};hist=[];push();render()};
+  im.src=url;
+}
+$('file').addEventListener('change',e=>load(e.target.files[0]));
+const st=$('stage');
+st.addEventListener('dragover',e=>{e.preventDefault();st.classList.add('drop')});
+st.addEventListener('dragleave',()=>st.classList.remove('drop'));
+st.addEventListener('drop',e=>{e.preventDefault();st.classList.remove('drop');load(e.dataTransfer.files[0])});
+
+// Export
+let DL=null;
+if(window.claude&&window.claude.use){window.claude.use('downloads').then(d=>{DL=d}).catch(()=>{})}
+const slug=()=>M.id.replace(/[^a-z0-9-]/gi,'');
+async function give(blob,name,preview){
+  if(DL){try{await DL.save({filename:name,data:blob});$('dlnote').textContent='Saved '+name+'.';return}catch(e){$('dlnote').textContent='The download was cancelled or refused.';return}}
+  if(!window.claude){const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);$('dlnote').textContent='Downloaded '+name+'.';return}
+  $('dlgT').textContent=name;$('dlgI').src=preview||URL.createObjectURL(blob);$('dlg').showModal();
+}
+$('png').addEventListener('click',()=>{
+  const dpi=300,k=dpi/25.4,c=document.createElement('canvas');
+  c.width=Math.round(M.w*k);c.height=Math.round(M.h*k);
+  const x=c.getContext('2d');x.scale(k,k);
+  x.save();x.clip(new Path2D(cutD(M)),'evenodd');
+  const b=base();x.translate(M.w/2+S.x,M.h/2+S.y);x.rotate(S.rot*Math.PI/180);x.scale(S.s,S.s);
+  x.drawImage(IMG,-S.nw*b/2,-S.nh*b/2,S.nw*b,S.nh*b);x.restore();
+  c.toBlob(bl=>give(bl,`${slug()}-print-300dpi.png`,c.toDataURL('image/png')),'image/png');
+});
+$('cut').addEventListener('click',()=>{
+  const svg=`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${M.w}mm" height="${M.h}mm" viewBox="0 0 ${M.w} ${M.h}"><path d="${cutD(M)}" fill="none" stroke="#ff0000" stroke-width="0.1" fill-rule="evenodd"/></svg>`;
+  const bl=new Blob([svg],{type:'image/svg+xml'});
+  give(bl,`${slug()}-cutline.svg`,'data:image/svg+xml,'+encodeURIComponent(svg));
+});
+$('dlgX').addEventListener('click',()=>$('dlg').close());
+
+// Add model
+const EX={id:'oneplus-13',brand:'OnePlus',name:'OnePlus 13',w:75.8,h:162.9,r:9,color:'#3a4a5c',
+ holes:[{t:'circle',cx:19,cy:24,r:14}],lenses:[{cx:13,cy:18,r:4.2},{cx:25,cy:18,r:4.2},{cx:13,cy:30,r:4.2}],flash:[{cx:25,cy:30,r:1.6}]};
+$('json').value=JSON.stringify(EX,null,1);
+const num=v=>typeof v==='number'&&isFinite(v);
+function valid(m){
+  if(!m||typeof m!=='object')return 'Must be a JSON object.';
+  for(const k of ['id','brand','name'])if(typeof m[k]!=='string'||!m[k].trim())return `"${k}" must be text.`;
+  for(const k of ['w','h','r'])if(!num(m[k])||m[k]<0)return `"${k}" must be a number in mm.`;
+  if(m.w<20||m.h<20||m.w>300||m.h>300)return 'Width and height must be between 20 and 300 mm.';
+  for(const k of ['holes','lenses','flash'])if(!Array.isArray(m[k]))return `"${k}" must be a list.`;
+  for(const h of m.holes){if(h.t==='circle'){if(![h.cx,h.cy,h.r].every(num))return 'A circle hole needs cx, cy and r.'}else if(h.t==='rect'){if(![h.x,h.y,h.w,h.h].every(num))return 'A rect hole needs x, y, w, h (and r).'}else return 'Each hole needs t: "circle" or "rect".'}
+  for(const l of m.lenses.concat(m.flash))if(![l.cx,l.cy,l.r].every(num))return 'Lenses and flash need cx, cy and r.';
+  if(all().some(x=>x.id===m.id))return 'That id is already used.';
+  if(m.color!==undefined&&!/^#[0-9a-f]{3,8}$/i.test(m.color))return '"color" must be a hex colour like #3a4a5c.';
+  return '';
+}
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(custom))}catch(e){}};
+$('add').addEventListener('click',()=>{
+  let m;try{m=JSON.parse($('json').value)}catch(e){$('err').textContent='That is not valid JSON.';return}
+  const er=valid(m);$('err').textContent=er;if(er)return;
+  m.holes.forEach(h=>{if(h.t==='rect')h.r=h.r||0});
+  custom.push(m);save();M=m;S.x=0;S.y=0;S.s=1;S.rot=0;hist=[];push();$('q').value='';list();render();
+  $('err').textContent=`Added ${m.name}.`;
+});
+$('clear').addEventListener('click',()=>{custom=[];save();if(!BASE.includes(M))M=BASE[0];list();render();$('err').textContent='Added models removed.'});
+
+push();list();render();
+}
+</script>
+</body>
+</html>
